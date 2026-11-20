@@ -58,7 +58,7 @@ export async function DashboardExecutivo() {
   const ini = new Date(Date.UTC(ano, mes - 1, 1));
   const fim = new Date(Date.UTC(ano, mes, 1));
 
-  const [caminhoes, custos, manutencoes, viagens, contasPagarPagas] = await Promise.all([
+  const [caminhoes, custos, manutencoes, descargas, viagens, contasPagarPagas] = await Promise.all([
     prisma.cavalo.findMany({
       where: { situacao: { not: "vendido" } },
       orderBy: { placa: "asc" },
@@ -68,6 +68,10 @@ export async function DashboardExecutivo() {
       select: { escopo: true, cavaloId: true, valor: true, periodicidade: true },
     }),
     prisma.manutencao.findMany({
+      select: { cavaloId: true, data: true, valor: true },
+    }),
+    prisma.descarga.findMany({
+      where: { tipo: "custo_proprio" },
       select: { cavaloId: true, data: true, valor: true },
     }),
     prisma.viagem.findMany({
@@ -120,6 +124,25 @@ export async function DashboardExecutivo() {
         m.cavaloId,
         (manutencaoMesPorCavalo.get(m.cavaloId) ?? 0) + valorC,
       );
+    }
+  }
+
+  // Descargas "custo próprio": do mês (abate do resultado) e total (abate do caixa).
+  // As reembolsáveis NÃO entram (são contas a receber, não custo).
+  let descargaMesC = 0;
+  let descargaTotalC = 0;
+  const descargaMesPorCavalo = new Map<string, Centavos>();
+  for (const dc of descargas) {
+    const valorC = reaisParaCentavos(Number(dc.valor));
+    descargaTotalC += valorC;
+    if (noMes(dc.data, ini, fim)) {
+      descargaMesC += valorC;
+      if (dc.cavaloId) {
+        descargaMesPorCavalo.set(
+          dc.cavaloId,
+          (descargaMesPorCavalo.get(dc.cavaloId) ?? 0) + valorC,
+        );
+      }
     }
   }
 
@@ -211,6 +234,13 @@ export async function DashboardExecutivo() {
     resultadoPorCavalo.set(cavId, (resultadoPorCavalo.get(cavId) ?? 0) - valorC);
   }
 
+  // Descarga "custo próprio" do mês também abate o resultado operacional
+  // (e o de cada caminhão, quando a descarga tem caminhão).
+  resultadoOperacionalC -= descargaMesC;
+  for (const [cavId, valorC] of descargaMesPorCavalo) {
+    resultadoPorCavalo.set(cavId, (resultadoPorCavalo.get(cavId) ?? 0) - valorC);
+  }
+
   // Lucro líquido do mês = resultado operacional − rateio de custos fixos de todos os caminhões
   let rateioTotalC = 0;
   for (const cav of caminhoes) {
@@ -224,7 +254,7 @@ export async function DashboardExecutivo() {
 
   const contasPagarPagasC = reaisParaCentavos(Number(contasPagarPagas._sum.valor ?? 0));
   const caixaAproxC =
-    entradasC - saidasC - comissoesPagasC - contasPagarPagasC - manutencaoTotalC;
+    entradasC - saidasC - comissoesPagasC - contasPagarPagasC - manutencaoTotalC - descargaTotalC;
   const ticketMedioC = nViagensMes > 0 ? Math.round(faturamentoMesC / nViagensMes) : 0;
   const totalKm = kmCarregadoMes + kmVazioMes;
   const pctVazio = totalKm > 0 ? (kmVazioMes / totalKm) * 100 : null;
@@ -313,9 +343,10 @@ export async function DashboardExecutivo() {
 
       <p className="mt-3 text-xs text-slate-400">
         &ldquo;Caixa (aproximado)&rdquo; = recebimentos + adiantamentos − despesas de viagem −
-        manutenções − contas a pagar já pagas − comissões já pagas (não é saldo bancário;
-        contas/comissões em aberto ainda não descontam). Indicadores do mês em regime de
-        competência (o resultado do mês já desconta a manutenção do mês).
+        manutenções − descargas (custo meu) − contas a pagar já pagas − comissões já pagas
+        (não é saldo bancário; contas/comissões em aberto ainda não descontam). Indicadores
+        do mês em regime de competência (o resultado do mês já desconta a manutenção e as
+        descargas &ldquo;custo meu&rdquo; do mês).
       </p>
     </div>
   );

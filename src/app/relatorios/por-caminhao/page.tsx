@@ -121,6 +121,7 @@ export default async function ResultadoPorCaminhaoPage({
                   <th className="px-3 py-2 text-right font-medium">Combustível</th>
                   <th className="px-3 py-2 text-right font-medium">Outras desp.</th>
                   <th className="px-3 py-2 text-right font-medium">Manutenção</th>
+                  <th className="px-3 py-2 text-right font-medium">Descarga</th>
                   <th className="px-3 py-2 text-right font-medium">Rateio fixo</th>
                   <th className="px-3 py-2 text-right font-medium">Resultado líq.</th>
                 </tr>
@@ -141,6 +142,7 @@ export default async function ResultadoPorCaminhaoPage({
                       <td className="px-3 py-2 text-right">{formatarBRL(m.combustivelC)}</td>
                       <td className="px-3 py-2 text-right">{formatarBRL(m.outrasDespesasC)}</td>
                       <td className="px-3 py-2 text-right">{formatarBRL(m.manutencaoC)}</td>
+                      <td className="px-3 py-2 text-right">{formatarBRL(m.descargaC)}</td>
                       <td className="px-3 py-2 text-right">{formatarBRL(m.rateioFixoC)}</td>
                       <td className={`px-3 py-2 text-right font-semibold ${corResultado(m.resultadoLiquidoC)}`}>
                         {formatarBRL(m.resultadoLiquidoC)}
@@ -159,6 +161,7 @@ export default async function ResultadoPorCaminhaoPage({
                   <td className="px-3 py-2 text-right">{formatarBRL(cav.total.combustivelC)}</td>
                   <td className="px-3 py-2 text-right">{formatarBRL(cav.total.outrasDespesasC)}</td>
                   <td className="px-3 py-2 text-right">{formatarBRL(cav.total.manutencaoC)}</td>
+                  <td className="px-3 py-2 text-right">{formatarBRL(cav.total.descargaC)}</td>
                   <td className="px-3 py-2 text-right">{formatarBRL(cav.total.rateioFixoC)}</td>
                   <td className={`px-3 py-2 text-right font-bold ${corResultado(cav.total.resultadoLiquidoC)}`}>
                     {formatarBRL(cav.total.resultadoLiquidoC)}
@@ -174,7 +177,7 @@ export default async function ResultadoPorCaminhaoPage({
         <p>
           <strong>Resultado líquido real</strong> = faturamento − imposto −
           comissão do motorista − comissão da transportadora − combustível −
-          outras despesas − manutenção − rateio de custo fixo.
+          outras despesas − manutenção − descarga (custo meu) − rateio de custo fixo.
         </p>
         <p>
           A viagem entra no mês da <strong>data de competência</strong> (entrega,

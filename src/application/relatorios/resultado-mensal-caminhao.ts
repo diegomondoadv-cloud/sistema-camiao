@@ -33,6 +33,7 @@ export interface LinhaMes {
   combustivelC: Centavos;
   outrasDespesasC: Centavos;
   manutencaoC: Centavos;
+  descargaC: Centavos;
   rateioFixoC: Centavos;
   /** Resultado sem custo fixo (direto da operação). */
   resultadoSemFixoC: Centavos;
@@ -63,6 +64,7 @@ function zeraLinha(mes: number): LinhaMes {
     combustivelC: 0,
     outrasDespesasC: 0,
     manutencaoC: 0,
+    descargaC: 0,
     rateioFixoC: 0,
     resultadoSemFixoC: 0,
     resultadoLiquidoC: 0,
@@ -72,7 +74,7 @@ function zeraLinha(mes: number): LinhaMes {
 export async function gerarResultadoMensalPorCaminhao(
   f: FiltroResultadoMensal,
 ): Promise<ResultadoCaminhaoAno[]> {
-  const [caminhoes, custos, viagens, manutencoes] = await Promise.all([
+  const [caminhoes, custos, viagens, manutencoes, descargas] = await Promise.all([
     prisma.cavalo.findMany({
       where: {
         situacao: { not: "vendido" },
@@ -102,6 +104,14 @@ export async function gerarResultadoMensalPorCaminhao(
     }),
     prisma.manutencao.findMany({
       where: { ...(f.cavaloId ? { cavaloId: f.cavaloId } : {}) },
+      select: { cavaloId: true, data: true, valor: true },
+    }),
+    prisma.descarga.findMany({
+      where: {
+        tipo: "custo_proprio",
+        cavaloId: { not: null },
+        ...(f.cavaloId ? { cavaloId: f.cavaloId } : {}),
+      },
       select: { cavaloId: true, data: true, valor: true },
     }),
   ]);
@@ -201,6 +211,19 @@ export async function gerarResultadoMensalPorCaminhao(
       linha.resultadoLiquidoC -= valorC;
     }
 
+    // Descargas "custo próprio" do caminhão no ano, pela data, abatendo do
+    // resultado (dinheiro que saiu; a reembolsável não entra aqui).
+    const descargaDoCavalo = descargas.filter((x) => x.cavaloId === cav.id);
+    for (const dc of descargaDoCavalo) {
+      if (!dc.data || dc.data.getUTCFullYear() !== f.ano) continue;
+      const linha = meses[dc.data.getUTCMonth()];
+      if (!linha) continue;
+      const valorC = reaisParaCentavos(Number(dc.valor));
+      linha.descargaC += valorC;
+      linha.resultadoSemFixoC -= valorC;
+      linha.resultadoLiquidoC -= valorC;
+    }
+
     const total = meses.reduce(
       (acc, m) => {
         acc.nViagens += m.nViagens;
@@ -211,6 +234,7 @@ export async function gerarResultadoMensalPorCaminhao(
         acc.combustivelC += m.combustivelC;
         acc.outrasDespesasC += m.outrasDespesasC;
         acc.manutencaoC += m.manutencaoC;
+        acc.descargaC += m.descargaC;
         acc.rateioFixoC += m.rateioFixoC;
         acc.resultadoSemFixoC += m.resultadoSemFixoC;
         acc.resultadoLiquidoC += m.resultadoLiquidoC;
@@ -225,6 +249,7 @@ export async function gerarResultadoMensalPorCaminhao(
         combustivelC: 0,
         outrasDespesasC: 0,
         manutencaoC: 0,
+        descargaC: 0,
         rateioFixoC: 0,
         resultadoSemFixoC: 0,
         resultadoLiquidoC: 0,

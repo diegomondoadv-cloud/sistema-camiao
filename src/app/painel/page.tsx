@@ -50,7 +50,7 @@ export default async function PainelPage({
   const ini = new Date(Date.UTC(ano, mes - 1, 1));
   const fim = new Date(Date.UTC(ano, mes, 1));
 
-  const [caminhoes, custos, manutencoes, viagens] = await Promise.all([
+  const [caminhoes, custos, manutencoes, descargas, viagens] = await Promise.all([
     prisma.cavalo.findMany({
       where: { situacao: { not: "vendido" } },
       orderBy: { placa: "asc" },
@@ -60,6 +60,10 @@ export default async function PainelPage({
       select: { escopo: true, cavaloId: true, valor: true, periodicidade: true },
     }),
     prisma.manutencao.findMany({
+      select: { cavaloId: true, data: true, valor: true },
+    }),
+    prisma.descarga.findMany({
+      where: { tipo: "custo_proprio" },
       select: { cavaloId: true, data: true, valor: true },
     }),
     prisma.viagem.findMany({
@@ -106,6 +110,23 @@ export default async function PainelPage({
     );
   }
 
+  // Descargas "custo próprio" do mês (pela data): por caminhão e, quando não há
+  // caminhão, somadas à parte (abatem do resultado total do mês mesmo assim).
+  const descargaMesPorCavalo = new Map<string, Centavos>();
+  let descargaSemCaminhaoMesC: Centavos = 0;
+  for (const dc of descargas) {
+    if (!noMes(dc.data, ini, fim)) continue;
+    const valorC = reaisParaCentavos(Number(dc.valor));
+    if (dc.cavaloId) {
+      descargaMesPorCavalo.set(
+        dc.cavaloId,
+        (descargaMesPorCavalo.get(dc.cavaloId) ?? 0) + valorC,
+      );
+    } else {
+      descargaSemCaminhaoMesC += valorC;
+    }
+  }
+
   const competencia = (v: (typeof viagens)[number]) =>
     v.dataEntrega ?? v.dataCarregamento;
 
@@ -146,8 +167,9 @@ export default async function PainelPage({
     }
 
     const manutencaoC = manutencaoMesPorCavalo.get(cav.id) ?? 0;
+    const descargaC = descargaMesPorCavalo.get(cav.id) ?? 0;
     const receitaC = regime === "caixa" ? recebidoCaixaC : faturamentoCompC;
-    const resultadoSemFixosC = receitaC - custosOperacionaisC - manutencaoC;
+    const resultadoSemFixosC = receitaC - custosOperacionaisC - manutencaoC - descargaC;
     const rateioC = rateioCustoFixoCaminhao(
       custosEmpresaMensalC,
       numeroCaminhoes,
@@ -160,6 +182,7 @@ export default async function PainelPage({
       receitaC,
       custosOperacionaisC,
       manutencaoC,
+      descargaC,
       resultadoSemFixosC,
       rateioC,
       resultadoComFixosC,
@@ -189,9 +212,12 @@ export default async function PainelPage({
   const totalReceita = linhas.reduce((s, l) => s + l.receitaC, 0);
   const totalCustosOp = linhas.reduce((s, l) => s + l.custosOperacionaisC, 0);
   const totalManutencao = linhas.reduce((s, l) => s + l.manutencaoC, 0);
+  const totalDescarga = linhas.reduce((s, l) => s + l.descargaC, 0);
   const totalSemFixos = linhas.reduce((s, l) => s + l.resultadoSemFixosC, 0);
   const totalFixos = linhas.reduce((s, l) => s + l.rateioC, 0);
   const totalComFixos = linhas.reduce((s, l) => s + l.resultadoComFixosC, 0);
+  // Resultado do mês inclui também descargas "custo próprio" sem caminhão.
+  const resultadoMesC = totalComFixos - descargaSemCaminhaoMesC;
 
   const anos = [ano - 1, ano, ano + 1];
   const labelReceita = regime === "caixa" ? "Recebido (caixa)" : "Faturamento (competência)";
@@ -252,8 +278,8 @@ export default async function PainelPage({
         <Kpi titulo="A receber (em aberto)" valor={formatarBRL(aReceberAbertoC)} cor="border-amber-200 bg-amber-50 text-amber-800" />
         <Kpi
           titulo="Resultado do mês (com custos fixos)"
-          valor={formatarBRL(totalComFixos)}
-          cor={totalComFixos >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}
+          valor={formatarBRL(resultadoMesC)}
+          cor={resultadoMesC >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}
         />
       </div>
 
@@ -266,6 +292,7 @@ export default async function PainelPage({
               <th className="px-4 py-3 font-medium">{labelReceita}</th>
               <th className="px-4 py-3 font-medium">Custos operacionais</th>
               <th className="px-4 py-3 font-medium">Manutenção</th>
+              <th className="px-4 py-3 font-medium">Descarga</th>
               <th className="px-4 py-3 font-medium">Resultado s/ fixos</th>
               <th className="px-4 py-3 font-medium">Custos fixos (rateio)</th>
               <th className="px-4 py-3 font-medium">Resultado c/ fixos</th>
@@ -274,7 +301,7 @@ export default async function PainelPage({
           <tbody>
             {linhas.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
                   Nenhum caminhão cadastrado.
                 </td>
               </tr>
@@ -285,6 +312,7 @@ export default async function PainelPage({
                 <td className="px-4 py-3 text-slate-700">{formatarBRL(l.receitaC)}</td>
                 <td className="px-4 py-3 text-slate-600">{formatarBRL(l.custosOperacionaisC)}</td>
                 <td className="px-4 py-3 text-slate-600">{formatarBRL(l.manutencaoC)}</td>
+                <td className="px-4 py-3 text-slate-600">{formatarBRL(l.descargaC)}</td>
                 <td className="px-4 py-3 text-slate-700">{formatarBRL(l.resultadoSemFixosC)}</td>
                 <td className="px-4 py-3 text-slate-600">{formatarBRL(l.rateioC)}</td>
                 <td
@@ -304,6 +332,7 @@ export default async function PainelPage({
                 <td className="px-4 py-3">{formatarBRL(totalReceita)}</td>
                 <td className="px-4 py-3">{formatarBRL(totalCustosOp)}</td>
                 <td className="px-4 py-3">{formatarBRL(totalManutencao)}</td>
+                <td className="px-4 py-3">{formatarBRL(totalDescarga)}</td>
                 <td className="px-4 py-3">{formatarBRL(totalSemFixos)}</td>
                 <td className="px-4 py-3">{formatarBRL(totalFixos)}</td>
                 <td
@@ -330,9 +359,19 @@ export default async function PainelPage({
           <strong>Custos operacionais</strong> = comissão da transportadora +
           despesas da viagem + comissão do motorista + imposto.
           <strong> Manutenção</strong> = manutenções lançadas no mês (pela data).
+          <strong> Descarga</strong> = descargas &ldquo;custo meu&rdquo; do mês
+          (as reembolsáveis não entram aqui — são contas a receber).
           <strong> Custos fixos</strong> mensalizados e rateados por caminhão
           (valor fixo por caminhão).
         </p>
+        {descargaSemCaminhaoMesC > 0 && (
+          <p>
+            O resultado do mês inclui{" "}
+            <strong>{formatarBRL(descargaSemCaminhaoMesC)}</strong> de descargas
+            &ldquo;custo meu&rdquo; sem caminhão (não aparecem na tabela por
+            caminhão).
+          </p>
+        )}
       </div>
     </main>
   );

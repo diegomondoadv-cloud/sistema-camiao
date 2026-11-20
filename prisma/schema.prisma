@@ -137,6 +137,14 @@ enum AcaoAuditoria {
   excluiu
 }
 
+/// Tipo de cobrança de descarga:
+///  - reembolsavel: eu adianto e o CLIENTE me devolve (é conta a receber, não custo);
+///  - custo_proprio: é custo MEU (ex.: a descarga já está inclusa no valor do frete).
+enum TipoDescarga {
+  reembolsavel
+  custo_proprio
+}
+
 // ------------------------------ FILIAL --------------------------------------
 
 model Filial {
@@ -161,6 +169,7 @@ model Filial {
   fornecedores Fornecedor[]
   contasPagar  ContaPagar[]
   valesMotorista ValeMotorista[]
+  descargas    Descarga[]
 
   @@map("filiais")
 }
@@ -235,6 +244,7 @@ model Cavalo {
   metas                  Meta[]
   manutencoes            Manutencao[]
   contasPagar            ContaPagar[]
+  descargas              Descarga[]
 
   @@index([filialId])
   @@index([situacao])
@@ -320,6 +330,44 @@ model ValeMotorista {
   @@map("vales_motorista")
 }
 
+/// Cobrança de DESCARGA (chapa/descarga de carga) que o transportador paga.
+///  - tipo=reembolsavel: o cliente devolve o valor → funciona como conta a receber,
+///    controla "reembolsado"; NÃO entra como custo no resultado.
+///  - tipo=custo_proprio: é custo meu (ex.: inclusa no frete) → abate do resultado
+///    do mês (pela data), igual à manutenção.
+/// Caminhão e viagem são opcionais (às vezes a descarga é solta).
+model Descarga {
+  id            String   @id @default(cuid())
+  data          DateTime
+  valor         Decimal  @db.Decimal(14, 2)
+  tipo          TipoDescarga @default(custo_proprio)
+
+  // Reembolso — só relevante quando tipo = reembolsavel.
+  reembolsado   Boolean  @default(false)
+  dataReembolso DateTime? @map("data_reembolso")
+
+  // Vínculos opcionais.
+  cavaloId      String?  @map("cavalo_id")
+  cavalo        Cavalo?  @relation(fields: [cavaloId], references: [id])
+  viagemId      String?  @map("viagem_id")
+  viagem        Viagem?  @relation(fields: [viagemId], references: [id])
+
+  observacoes   String?
+
+  filialId      String?  @map("filial_id")
+  filial        Filial?  @relation(fields: [filialId], references: [id])
+
+  criadoEm      DateTime @default(now()) @map("criado_em")
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em")
+
+  @@index([data])
+  @@index([tipo])
+  @@index([reembolsado])
+  @@index([cavaloId])
+  @@index([viagemId])
+  @@map("descargas")
+}
+
 // ------------------------------ CLIENTE -------------------------------------
 
 model Cliente {
@@ -397,6 +445,7 @@ model Viagem {
   despesas              Despesa[]
   abastecimentos        Abastecimento[]
   recebimentos          Recebimento[]
+  descargas             Descarga[]
 
   @@index([filialId])
   @@index([cavaloId])
