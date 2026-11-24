@@ -21,6 +21,7 @@ type ValoresViagem = {
   peso?: unknown;
   numeroPaletes?: number | null;
   valorBrutoFrete?: unknown;
+  diaria?: unknown;
   adiantamento?: unknown;
   comissaoTransportadora?: unknown;
   percentualImposto?: unknown;
@@ -65,6 +66,15 @@ export function ViagemForm({
   submitLabel: string;
 }) {
   const v = viagem ?? {};
+
+  // valorBrutoFrete salvo já inclui a diária. No formulário mostramos o frete
+  // BASE (sem a diária) e a diária separada; a ação soma os dois ao salvar.
+  const totalFreteC = Math.round(Number(v.valorBrutoFrete ?? 0) * 100);
+  const diariaC = Math.round(Number(v.diaria ?? 0) * 100);
+  const baseFreteStr =
+    v.valorBrutoFrete == null ? "" : String((totalFreteC - diariaC) / 100).replace(".", ",");
+  const diariaStr =
+    v.diaria == null || Number(v.diaria) === 0 ? "" : String(Number(v.diaria)).replace(".", ",");
 
   return (
     <form action={action} className="flex flex-col gap-6">
@@ -142,8 +152,11 @@ export function ViagemForm({
       </Secao>
 
       <Secao titulo="Valores (R$)">
-        <Campo id="valorBrutoFrete" label="Valor bruto do frete" dica="Ex.: 5.000,00">
-          <input id="valorBrutoFrete" name="valorBrutoFrete" inputMode="decimal" defaultValue={txt(v.valorBrutoFrete)} placeholder="0,00" className={inputClass} />
+        <Campo id="valorBrutoFrete" label="Valor do frete (sem diária)" dica="Ex.: 5.000,00">
+          <input id="valorBrutoFrete" name="valorBrutoFrete" inputMode="decimal" defaultValue={baseFreteStr} placeholder="0,00" className={inputClass} />
+        </Campo>
+        <Campo id="diaria" label="Diária (opcional)" dica="Diária paga pelo cliente; entra como o frete">
+          <input id="diaria" name="diaria" inputMode="decimal" defaultValue={diariaStr} placeholder="0,00" className={inputClass} />
         </Campo>
         <Campo id="adiantamento" label="Adiantamento" dica="Reduz o saldo a receber">
           <input id="adiantamento" name="adiantamento" inputMode="decimal" defaultValue={txt(v.adiantamento)} placeholder="0,00" className={inputClass} />

@@ -15,9 +15,16 @@ export async function criarViagem(formData: FormData) {
   const parsed = viagemSchema.safeParse(lerViagemDoForm(formData));
   if (!parsed.success) redirect("/viagens?erro=dados-invalidos");
 
+  // A diária é paga pelo cliente e se comporta como o frete: soma no bruto para
+  // que imposto, comissão, a receber e resultado já a considerem.
+  const dados = {
+    ...parsed.data,
+    valorBrutoFrete: parsed.data.valorBrutoFrete + parsed.data.diaria,
+  };
+
   const filial = await prisma.filial.findFirst();
   const viagem = await prisma.viagem.create({
-    data: { ...parsed.data, filialId: filial?.id ?? null },
+    data: { ...dados, filialId: filial?.id ?? null },
   });
 
   revalidatePath("/viagens");
@@ -34,7 +41,12 @@ export async function editarViagem(formData: FormData) {
   const alvo = await prisma.viagem.findUnique({ where: { id } });
   if (!alvo) redirect("/viagens?erro=nao-encontrada");
 
-  await prisma.viagem.update({ where: { id }, data: { ...parsed.data } });
+  const dados = {
+    ...parsed.data,
+    valorBrutoFrete: parsed.data.valorBrutoFrete + parsed.data.diaria,
+  };
+
+  await prisma.viagem.update({ where: { id }, data: { ...dados } });
 
   revalidatePath("/viagens");
   revalidatePath(`/viagens/${id}`);

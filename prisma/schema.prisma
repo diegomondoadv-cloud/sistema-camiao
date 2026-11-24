@@ -423,6 +423,10 @@ model Viagem {
   numeroPaletes         Int?     @map("numero_paletes")
 
   valorBrutoFrete       Decimal  @default(0) @map("valor_bruto_frete") @db.Decimal(14, 2)
+  // Diária paga pelo cliente (estadia etc.). Já somada em valorBrutoFrete para
+  // os cálculos (imposto, comissão, a receber); guardada aqui só para exibir
+  // quanto do bruto foi diária.
+  diaria                Decimal  @default(0) @db.Decimal(14, 2)
   adiantamento          Decimal  @default(0) @db.Decimal(14, 2)
   comissaoTransportadora Decimal @default(0) @map("comissao_transportadora") @db.Decimal(14, 2)
   percentualImposto     Decimal  @default(2.8) @map("percentual_imposto") @db.Decimal(5, 2)

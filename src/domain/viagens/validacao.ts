@@ -60,7 +60,10 @@ export const viagemSchema = z.object({
   peso: z.number().min(0).max(999_999).nullable(),
   numeroPaletes: z.number().int().min(0).max(100_000).nullable(),
 
+  // valorBrutoFrete aqui é o frete BASE (sem a diária); a ação soma a diária
+  // antes de salvar, para que todos os cálculos a considerem como no frete.
   valorBrutoFrete: z.number().min(0).max(99_999_999),
+  diaria: z.number().min(0).max(99_999_999).default(0),
   adiantamento: z.number().min(0).max(99_999_999),
   comissaoTransportadora: z.number().min(0).max(99_999_999),
   percentualImposto: z.number().min(0).max(100).default(2.8),
@@ -100,6 +103,7 @@ export function lerViagemDoForm(fd: FormData) {
     numeroPaletes: paraInteiro(fd.get("numeroPaletes")),
 
     valorBrutoFrete: paraDecimal(fd.get("valorBrutoFrete")) ?? 0,
+    diaria: paraDecimal(fd.get("diaria")) ?? 0,
     adiantamento: paraDecimal(fd.get("adiantamento")) ?? 0,
     comissaoTransportadora: paraDecimal(fd.get("comissaoTransportadora")) ?? 0,
     percentualImposto: paraDecimal(fd.get("percentualImposto")) ?? 2.8,

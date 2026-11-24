@@ -122,6 +122,7 @@ export default async function ViagemPage({
   if (!viagem) redirect("/viagens?erro=nao-encontrada");
 
   const brutoC = reaisParaCentavos(Number(viagem.valorBrutoFrete));
+  const diariaC = reaisParaCentavos(Number(viagem.diaria ?? 0));
   const adiantC = reaisParaCentavos(Number(viagem.adiantamento));
   const comissaoTranspC = reaisParaCentavos(Number(viagem.comissaoTransportadora));
   const pctImposto = Number(viagem.percentualImposto ?? 0);
@@ -202,7 +203,13 @@ export default async function ViagemPage({
 
       {/* Resumo financeiro */}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <Card titulo="Frete bruto" valor={formatarBRL(brutoC)} />
+        <Card
+          titulo={diariaC > 0 ? "Frete bruto (c/ diária)" : "Frete bruto"}
+          valor={formatarBRL(brutoC)}
+        />
+        {diariaC > 0 && (
+          <Card titulo="Diária (inclusa no frete bruto)" valor={formatarBRL(diariaC)} />
+        )}
         <Card titulo="Adiantamento" valor={formatarBRL(adiantC)} />
         <Card titulo="Recebido (adiant. + recebimentos)" valor={formatarBRL(jaRecebidoC)} />
         <Card
